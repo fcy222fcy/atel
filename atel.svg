@@ -1,10 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-62 -9 388 92" width="388" height="92" role="img" aria-label="atel">
   <style>
-    .name { fill: #000000 }
-    .shell { stroke: #646b80 }
-    @media (prefers-color-scheme: dark) {
-      .shell { stroke: #a1a8bc }
-    }
+    .name { fill: #357acc }
+    .shell { stroke: #788298 }
   </style>
   <defs>
     <path id="t" d="M65 6h14v14h15v12H79v21q0 7 8 7h7v12H83Q65 72 65 54V32h-7V20h7Z"/>
