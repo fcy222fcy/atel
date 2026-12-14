@@ -100,6 +100,72 @@ Turns out I spent half the session troubleshooting the tool I built to save me t
 
 If I'd just looked at the diff, I'd have seen what the agent changed in `atel`. I'd have missed the part where I needed to fix `Slingshot`.
 
+## Sick stuff you can do
+
+### Project Local:
+
+Most agent harnesses store session logs (`~/.pi`, `~/.codex`, `~/.claude`, etc) but I think agent telemetry should live alongside the code, much like `AGENTS.md.`
+
+I want each project to accumulate its own history of how agents interact with it as it evolves.
+
+<img width="1089" height="201" alt="image" src="https://github.com/user-attachments/assets/1f3dd51c-969b-42f2-86ce-8a9d66ec0a79" />
+
+### Discoverable:
+When I start a new session, my agent already knows how to find the project's instructions by looking for AGENTS.md.
+
+Atel makes it just as easy for an agent to discover and query the project's history without me having to explain where to find it.
+
+<img width="1032" height="343" alt="image" src="https://github.com/user-attachments/assets/4d3201b1-fea6-4726-9a3a-e4908d1fb070" />
+
+### Query-able: 
+You could absolutely probably do this with existing JSONL session logs, but it gets messy and isn't token efficient. 
+
+I'd much rather hand my agent a deterministic tool for querying telemetry than have it write a new Python script every time I have a question about something it did three weeks ago.
+
+In this case (forgive the cursed screenshot) atel actions --search "python3 -c"  lets me find all the times my agent wrote disposable Python scripts without having to write another one off Python script.
+
+<img width="2273" height="311" alt="image" src="https://github.com/user-attachments/assets/0783ac2d-39c3-4db2-9242-b1d2d72ed78b" />
+
+###  Harness Agnostic
+I use Pi almost exclusively, but I don't think my project's telemetry should be coupled to my choice of agent harness.
+
+Atel currently supports Pi, omp, and Codex, all through the same query interface.
+
+
+<img width="1435" height="115" alt="image" src="https://github.com/user-attachments/assets/d1c93a64-3c1a-4fdd-8768-96f2ff4b0ddc" />
+
+
+### Portable: 
+
+If I move a project to another machine, which I often do nowadays with remote environments, I can take its entire agent history with it.
+
+There's no external service or dependency on the original machine's agent configuration. It's just a SQLite database in .atel/
+
+I also don't have to worry about Project1 telemetry getting intermingled with Project2 telemetry
+
+<img width="940" height="285" alt="image" src="https://github.com/user-attachments/assets/e45524bb-ab36-40c3-ac11-690a47856ca5" />
+
+
+### Composable:
+
+Because the underlying storage is SQLite, I can also just build whatever I want on top of it. A dashboard, a cost calculator, a tool that identifies when agents do something stupid a bunch of times in a row, etc
+
+Here's a breakdown of my agent's tool usage in seven lines of SQL.
+
+<img width="1137" height="479" alt="image" src="https://github.com/user-attachments/assets/84f4509b-b8fd-43ec-a8ee-57b4685446d7" />
+
+
+### Self Improvement:
+
+Sometimes I'll spend 30 minutes walking an agent through how to do something, only to realize three weeks later that I should've turned that process into a skill.
+
+Now I can have a completely fresh agent reconstruct that session, including my corrections along the way, and turn it into a reusable skill. Prompt -> Output
+
+<img width="1045" height="782" alt="image" src="https://github.com/user-attachments/assets/56ee82cc-78ce-450f-8060-21718783ee59" />
+
+<img width="1029" height="493" alt="image" src="https://github.com/user-attachments/assets/608305e5-9637-4aad-a708-582c7b5daaa9" />
+
+
 ## Warnings
 
 This will log sensitive information. That is quite literally its job. `Pi` will record your prompts, tool arguments, final results, and model usage by default.
@@ -111,3 +177,4 @@ In `Pi`, use `/atel off` to stop recording in the current session. This command 
 Don't commit your telemetry to git repos or I will find you and give you a firm talking to.
 
 atel records activity through the agent's extension and hook APIs. For example, if an agent runs a Python script, atel can record the command and its output, but it won't see every file the script reads or every network request it makes.
+
