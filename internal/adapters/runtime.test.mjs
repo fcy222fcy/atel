@@ -2,7 +2,7 @@
 // small API double does not assert that a particular host version loads them.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -232,6 +232,57 @@ test('global Pi discovers ancestors, respects legacy consent, and yields to a tr
   assert.deepEqual(events[1].payload.args, { path: 'sample' });
   assert.equal(events[2].payload.result, null);
 });
+
+for (const harness of ['pi', 'omp']) {
+  test(`${harness} records large results and leaves no named payload on failure`, async () => {
+    const f = fixture(`large-${harness}`);
+    f.run('attach', harness);
+    const install = await load(join(f.cwd, `.${harness}/extensions/atel.ts`));
+    const pending = join(f.cwd, 'pending'), scratch = join(f.cwd, 'scratch');
+    mkdirSync(pending);
+    mkdirSync(scratch);
+    const keys = ['ATEL_CAPTURE_STATUS_DIR', 'TMPDIR', 'ATEL_BIN'];
+    const saved = keys.map(key => process.env[key]);
+    try {
+      process.env.ATEL_CAPTURE_STATUS_DIR = pending;
+      process.env.TMPDIR = scratch;
+      install(f.api);
+      f.emit('session_start');
+      const text = 'x'.repeat(4 * 1024 * 1024) + '終';
+      f.emit('tool_execution_end', { toolName: 'bash', toolCallId: 'large',
+        result: { content: [{ type: 'text', text }] }, isError: false });
+      const events = JSON.parse(execFileSync(bin, ['--project', f.cwd, '--json', 'events'],
+        { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }));
+      assert.ok(events.at(-1).payload.result.content[0].text === text);
+      assert.deepEqual(readdirSync(pending), []);
+      assert.deepEqual(readdirSync(scratch), []);
+
+      // Inspect stdin while the child is alive, before any finally cleanup.
+      if (process.platform === 'win32') return;
+      const fail = fixture(`failed-${harness}`);
+      process.env.ATEL_BIN = join(fail.cwd, 'fail');
+      writeFileSync(process.env.ATEL_BIN, `#!/bin/sh
+[ -f /dev/stdin ] || exit 21
+[ -z "$(ls -A "$TMPDIR")" ] || exit 22
+printf 'bad\\033[31m\\ninput' >&2
+exit 23
+`, { mode: 0o700 });
+      install(fail.api);
+      assert.throws(() => fail.emit('session_start'), error => {
+        assert.match(error.message, /status 23, signal null/);
+        assert.ok(error.message.includes('bad\\u001b[31m\\u000ainput'));
+        return true;
+      });
+      assert.equal(readdirSync(pending).length, 1);
+      assert.deepEqual(readdirSync(scratch), []);
+    } finally {
+      keys.forEach((key, i) => {
+        if (saved[i] === undefined) delete process.env[key];
+        else process.env[key] = saved[i];
+      });
+    }
+  });
+}
 
 test('omp preserves subagent identity and keeps failed acknowledgements pending', async () => {
   const f = fixture('omp');

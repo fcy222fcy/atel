@@ -14,10 +14,21 @@ import (
 )
 
 //go:embed omp.ts
-var ompSource []byte
+var ompTemplate []byte
 
 //go:embed pi.ts
-var piSource []byte
+var piTemplate []byte
+
+//go:embed recorder.ts
+var recorderSource []byte
+
+// Installed extensions are standalone, including the global Pi adapter.
+func standalone(template []byte) []byte {
+	return bytes.Replace(template, []byte(`import { recordEvent, terminalDiagnostic } from "./recorder.ts";`), recorderSource, 1)
+}
+
+var ompSource = standalone(ompTemplate)
+var piSource = standalone(piTemplate)
 
 const hookMarker = ": atel-adapter=1; "
 

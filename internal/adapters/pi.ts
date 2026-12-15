@@ -1,5 +1,5 @@
 // atel-adapter=1
-import { spawnSync } from "node:child_process";
+import { recordEvent, terminalDiagnostic } from "./recorder.ts";
 import { randomUUID } from "node:crypto";
 import { lstatSync, mkdtempSync, readFileSync, rmdirSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
@@ -65,15 +65,16 @@ export default function atel(pi: ExtensionAPI) {
   }
   function ingest(ctx: ExtensionContext, event: Record<string, unknown>) {
     const pending = statusDir && mkdtempSync(join(statusDir, "pi-"));
-    const result = spawnSync(bin, ["--project", project, "ingest", "--harness", "pi", "--session", session,
-      "--source-session", ctx.sessionManager.getSessionId(), "--cwd", ctx.cwd], {
-      input: JSON.stringify(event), stdio: ["pipe", "ignore", "ignore"], timeout: 10000,
-    });
-    if (result.error || result.status !== 0) {
-      process.stderr.write(`atel: failed to record ${event.type}\n`);
-      throw new Error(`atel: failed to record ${event.type}`);
+    try {
+      recordEvent(bin, ["--project", project, "ingest", "--harness", "pi", "--session", session,
+        "--source-session", ctx.sessionManager.getSessionId(), "--cwd", ctx.cwd], event);
+      if (pending) rmdirSync(pending);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unknown recorder error";
+      const message = terminalDiagnostic(`atel: failed to record ${event.type} (${detail})`);
+      process.stderr.write(message + "\n");
+      throw new Error(message);
     }
-    if (pending) rmdirSync(pending);
   }
   pi.on("session_start", (e, ctx) => {
     if (auto) {

@@ -1,6 +1,6 @@
 // atel-adapter=1
 // Installed OMP ExtensionAPI: factories are rebound for every subagent runtime.
-import { spawnSync } from "node:child_process";
+import { recordEvent, terminalDiagnostic } from "./recorder.ts";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -8,22 +8,6 @@ import type { ExtensionAPI, ExtensionContext, ExtensionEvent } from "@oh-my-pi/p
 
 const attachedProject = ""; // atel-project
 const attachedExecutable = "atel"; // atel-executable
-
-// Recorder diagnostics can contain payload-derived text. Escape terminal controls
-// and bound UTF-8 bytes before sending the same message to stderr and the UI.
-function terminalDiagnostic(value: string, limit = 2048): string {
-  let text = "";
-  let bytes = 0;
-  for (const character of value) {
-    const safe = /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(character)
-      ? `\\u${character.codePointAt(0)!.toString(16).padStart(4, "0")}` : character;
-    const size = Buffer.byteLength(safe);
-    if (bytes + size > limit - 3) return text + "...";
-    text += safe;
-    bytes += size;
-  }
-  return text;
-}
 
 export default function atel(pi: ExtensionAPI) {
   // Snapshot routing once: later cwd changes must not redirect observations.
@@ -50,17 +34,7 @@ export default function atel(pi: ExtensionAPI) {
     let pending: string | undefined;
     try {
       if (statusDir) pending = mkdtempSync(join(statusDir, "omp-"));
-      // message_end notifications are detached by OMP: a synchronous child is
-      // deliberate so exit cannot overtake the durable commit acknowledgement.
-      const result = spawnSync(executable, args, {
-        input: JSON.stringify(event), encoding: "utf8", timeout: 10000,
-        maxBuffer: 1024 * 1024, stdio: ["pipe", "ignore", "pipe"], shell: false,
-      });
-      if (result.error || result.status !== 0) {
-        const error = result.error ? `, error ${result.error.code || "spawn error"}` : "";
-        const stderr = result.stderr ? `; recorder stderr: ${result.stderr.slice(0, 2048)}` : "";
-        throw new Error(`status ${result.status}, signal ${result.signal}${error}${stderr}`);
-      }
+      recordEvent(executable, args, event);
       if (pending) rmdirSync(pending);
     } catch (error) {
       const type = terminalDiagnostic(event.type, 128);
