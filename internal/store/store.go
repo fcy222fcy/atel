@@ -122,8 +122,23 @@ func checkDatabaseFile(path string) error {
 	return nil
 }
 
+// fileURIPath normalizes a filesystem path for use as the Path component of a
+// SQLite file: URI. url.URL.String() renders a Path that does not begin with a
+// slash as an authority after "file://". A Windows drive path is slashed by
+// filepath.ToSlash into "C:/...", which would become "file://C:/..." with the
+// authority "C:"; modernc sqlite rejects that as "invalid uri authority".
+// Prefixing a slash keeps the authority empty ("file:///C:/..."). Absolute
+// Unix paths already begin with "/", so they are left unchanged.
+func fileURIPath(path string) string {
+	slash := filepath.ToSlash(path)
+	if !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash
+	}
+	return slash
+}
+
 func connect(ctx context.Context, path string, writable bool) (*sql.DB, error) {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	u := url.URL{Scheme: "file", Path: fileURIPath(path)}
 	q := u.Query()
 	if writable {
 		q.Set("mode", "rw")
